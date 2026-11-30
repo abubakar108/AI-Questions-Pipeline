@@ -1,0 +1,88 @@
+# Firms the script looks for in each answer. One firm per line.
+# Format: Display name | other spelling | other spelling
+# Add any firm you see in answers that is missing here; it is picked up on the next run.
+# BilNow is always checked separately - do not add it here.
+
+MedCare MSO | MedCareMSO
+Outsource Strategies International | OSI
+Invensis | Invensis Technologies
+BillFlash
+Practolytics
+CareCloud | MTBC
+Rely Services
+Neolytix
+Medusind
+GeBBS | GeBBS Healthcare
+CureMD
+Medical Billers and Coders | MBC
+Credex Healthcare | Credex
+BillingParadise | Billing Paradise
+athenahealth | athenaOne | athenaCollector
+AdvancedMD
+Tebra | Kareo
+DrChrono
+NextGen | NextGen Healthcare
+eClinicalWorks
+ModMed | Modernizing Medicine
+R1 RCM
+Waystar
+Optum
+Change Healthcare
+Ensemble Health Partners
+Sunknowledge
+Capline Healthcare | Capline
+Plutus Health
+Physicians Thrive
+247 Medical Billing | 24/7 Medical Billing
+MedStar Billing
+Medical Billing Wholesalers
+HealthTech Resources
+Office Ally
+Practice Fusion
+TheraNest
+SimplePractice
+TherapyNotes
+Thriveworks
+WebPT
+Raintree Systems | Raintree
+Prompt Health | PromptEMR
+ChiroTouch
+ChiroHD
+Genesis Chiropractic Software
+Etactics
+Coronis Health
+Gentem
+Nym Health | Nym
+AKASA
+CodaMetrix
+Infinx
+iMagnum Healthcare | iMagnum
+Allzone Management | Allzone
+Vee Technologies
+Omega Healthcare
+Access Healthcare
+HMS
+UroGPO
+IntegraMed
+Nuesoft
+Collaborate MD | CollaborateMD
+Bikham Healthcare | Bikham
+Medisys Data Solutions | Medisys
+MedConverge
+Quest National Services
+Healthcare Billing Solutions
+AnnexMed
+BellMedEx
+MedSole RCM | MedSole
+EZ MD Solutions
+Happy Billing
+TheraThink
+ePsych Billing | ePsychBilling
+Psyquel
+HPC Billing
+Transcure | TransCure
+PGM Billing
+Medicotech
+EverMedics
+MedVoice
+Aethera Healthcare | Aethera

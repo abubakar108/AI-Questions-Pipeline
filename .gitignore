@@ -1,0 +1,8 @@
+# Browser profiles hold cookies and site data - never commit them
+profiles/
+# Test results stay on this PC (shared through the lane folder, not git)
+results/
+__pycache__/
+*.pyc
+*.tmp
+*-unsaved-copy.csv
