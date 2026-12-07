@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Reach Test: How the Pipeline Works</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 13mm 14mm; }
+  :root {
+    --ink: #1c2430; --muted: #5b6676; --line: #d9dee6; --soft: #f4f6f9;
+    --accent: #1f6feb; --accent-soft: #e8f0fe; --green: #1a7f37; --green-soft: #e6f4ea;
+    --amber: #9a6700; --amber-soft: #fff4d6; --red: #b42318; --red-soft: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  html, body { background: #fff; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 9.4pt; line-height: 1.42; margin: 0; }
+  h1 { font-size: 26pt; margin: 0 0 6pt; letter-spacing: -0.5px; }
+  h2 { font-size: 15pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--accent); color: var(--ink); }
+  h3 { font-size: 11pt; margin: 12pt 0 4pt; color: var(--accent); }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; background: #0f1720; color: #e6edf3; padding: 7pt 9pt; border-radius: 5px; margin: 4pt 0 8pt; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th { background: var(--soft); text-align: left; font-weight: 600; border-bottom: 1.5px solid var(--line); padding: 4pt 6pt; }
+  td { border-bottom: 1px solid var(--line); padding: 4pt 6pt; vertical-align: top; }
+  section { page-break-before: always; }
+  .num { display: inline-block; width: 20pt; height: 20pt; line-height: 20pt; text-align: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 10pt; margin-right: 6pt; }
+  .box { border-radius: 6px; padding: 7pt 10pt; margin: 6pt 0 10pt; page-break-inside: avoid; }
+  .info { background: var(--accent-soft); border-left: 4px solid var(--accent); }
+  .ok { background: var(--green-soft); border-left: 4px solid var(--green); }
+  .warn { background: var(--amber-soft); border-left: 4px solid var(--amber); }
+  .stop { background: var(--red-soft); border-left: 4px solid var(--red); }
+  .box b:first-child { display: block; margin-bottom: 2pt; }
+  .tag { display: inline-block; font-size: 8pt; padding: 0 5px; border-radius: 3px; font-weight: 600; }
+  .t-win { background: var(--green-soft); color: var(--green); }
+  .t-bur { background: var(--amber-soft); color: var(--amber); }
+  .t-cit { background: var(--accent-soft); color: var(--accent); }
+  .t-gap { background: var(--red-soft); color: var(--red); }
+  .t-nr { background: var(--soft); color: var(--muted); }
+  .muted { color: var(--muted); }
+  .cols { display: flex; gap: 10pt; }
+  .cols > div { flex: 1; }
+  .step { display: flex; gap: 8pt; margin-bottom: 7pt; page-break-inside: avoid; }
+  .step .n { flex: 0 0 20pt; height: 20pt; line-height: 20pt; border-radius: 50%; background: var(--ink); color: #fff; text-align: center; font-weight: 600; font-size: 9pt; }
+  .step .b { flex: 1; }
+  /* cover */
+  .cover { height: 262mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .band { background: linear-gradient(135deg, #1f6feb, #123a7a); color: #fff; border-radius: 10px; padding: 28pt 26pt; }
+  .cover .band h1 { color: #fff; }
+  .cover .band p { font-size: 12pt; opacity: 0.92; margin: 0; }
+  .cover .meta { display: flex; gap: 10pt; margin-top: 16pt; }
+  .cover .meta div { flex: 1; background: var(--soft); border-radius: 6px; padding: 8pt 10pt; }
+  .cover .meta b { display: block; font-size: 8pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .toc { columns: 2; column-gap: 18pt; font-size: 10pt; }
+  .toc div { padding: 3pt 0; border-bottom: 1px dotted var(--line); break-inside: avoid; }
+  .toc span { color: var(--accent); font-weight: 600; margin-right: 6pt; }
+  .foot { font-size: 8pt; color: var(--muted); }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div>
+    <div class="band">
+      <p style="font-size:10pt;letter-spacing:1px;text-transform:uppercase;opacity:.8;margin-bottom:8pt">Instructions · v3.2</p>
+      <h1>AI Reach Test</h1>
+      <p>How the pipeline works, how to run it and how to read the results.</p>
+    </div>
+    <div class="meta">
+      <div><b>What it measures</b>Whether AI assistants name BilNow when a buyer asks about medical billing</div>
+      <div><b>Headline number</b>Named-of-12 per platform, counted from the results file only</div>
+      <div><b>Runs on</b>One Windows PC, logged out, with a person nearby for beeps</div>
+    </div>
+    <h3 style="margin-top:22pt">Contents</h3>
+    <div class="toc">
+      <div><span>1</span>The pipeline at a glance</div>
+      <div><span>2</span>Ground rules</div>
+      <div><span>3</span>First-time setup</div>
+      <div><span>4</span>Running a test</div>
+      <div><span>5</span>What happens during a run</div>
+      <div><span>6</span>How each platform is read</div>
+      <div><span>7</span>How an answer is scored</div>
+      <div><span>8</span>The output files</div>
+      <div><span>9</span>Gap analysis (Excel)</div>
+      <div><span>10</span>After a run: checklist</div>
+      <div><span>11</span>Troubleshooting</div>
+      <div><span>12</span>Changing the pipeline</div>
+    </div>
+  </div>
+  <div class="foot">Project folder: <code>Desktop\Monday test automation\bilnow-ai-reach-test\</code> · Last updated 7 Dec 2026 · Internal: answer visibility only, no client or patient data.</div>
+</div>
+
+<!-- 1 -->
+<section>
+<h2><span class="num">1</span>The pipeline at a glance</h2>
+<p>Every test asks AI assistants the questions a real buyer would ask, for example <i>"What is the best medical billing company for small practices?"</i>. For each answer it records four things:</p>
+<table>
+  <tr><th style="width:28%">Recorded</th><th>Meaning</th></tr>
+  <tr><td><b>Is BilNow named?</b></td><td>Yes only if the word BilNow appears in the visible answer text</td></tr>
+  <tr><td><b>Position</b></td><td>Where BilNow comes among the firms named</td></tr>
+  <tr><td><b>Firms named instead</b></td><td>Competitors the AI recommends, matched against <code>firms.txt</code></td></tr>
+  <tr><td><b>Cited domains</b></td><td>The sites the AI used as sources. These become pitch and listing targets</td></tr>
+</table>
+
+<svg viewBox="0 0 700 330" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5b6676"/></marker></defs>
+  <!-- inputs -->
+  <g font-size="11">
+    <rect x="10" y="20" width="150" height="44" rx="6" fill="#e8f0fe" stroke="#1f6feb"/>
+    <text x="85" y="39" text-anchor="middle" font-weight="600">questions.csv</text><text x="85" y="55" text-anchor="middle" fill="#5b6676">core Q1–Q12</text>
+    <rect x="10" y="76" width="150" height="44" rx="6" fill="#e8f0fe" stroke="#1f6feb"/>
+    <text x="85" y="95" text-anchor="middle" font-weight="600">questions-extended.csv</text><text x="85" y="111" text-anchor="middle" fill="#5b6676">extended Q13–Q50</text>
+    <rect x="10" y="132" width="150" height="44" rx="6" fill="#e8f0fe" stroke="#1f6feb"/>
+    <text x="85" y="151" text-anchor="middle" font-weight="600">firms.txt</text><text x="85" y="167" text-anchor="middle" fill="#5b6676">firm names + aliases</text>
+    <!-- script -->
+    <rect x="215" y="62" width="160" height="72" rx="8" fill="#1c2430"/>
+    <text x="295" y="92" text-anchor="middle" fill="#fff" font-weight="600" font-size="12">ai_reach_test.py</text>
+    <text x="295" y="110" text-anchor="middle" fill="#c9d1d9">one worker per platform group</text>
+    <!-- platforms -->
+    <rect x="430" y="40" width="150" height="116" rx="8" fill="#fff4d6" stroke="#9a6700"/>
+    <text x="505" y="62" text-anchor="middle" font-weight="600">AI platforms</text>
+    <text x="505" y="80" text-anchor="middle" fill="#5b6676">ChatGPT · Gemini</text>
+    <text x="505" y="96" text-anchor="middle" fill="#5b6676">Google AI Mode</text>
+    <text x="505" y="112" text-anchor="middle" fill="#5b6676">AI Overviews · Copilot</text>
+    <text x="505" y="128" text-anchor="middle" fill="#5b6676">Perplexity</text>
+    <text x="505" y="146" text-anchor="middle" fill="#9a6700" font-size="10">+4 recorded "not readable"</text>
+    <!-- arrows -->
+    <path d="M160,42 L215,85" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <path d="M160,98 L215,98" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <path d="M160,154 L215,112" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <path d="M375,88 L430,88" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <path d="M430,110 L375,110" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <text x="402" y="80" text-anchor="middle" font-size="9" fill="#5b6676">ask</text>
+    <text x="402" y="124" text-anchor="middle" font-size="9" fill="#5b6676">read</text>
+    <!-- outputs -->
+    <path d="M295,134 L295,200" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <text x="305" y="172" font-size="9" fill="#5b6676">merge parts, score answers</text>
+    <rect x="10" y="205" width="130" height="50" rx="6" fill="#e6f4ea" stroke="#1a7f37"/>
+    <text x="75" y="226" text-anchor="middle" font-weight="600">results CSV</text><text x="75" y="242" text-anchor="middle" fill="#5b6676">one row per answer</text>
+    <rect x="150" y="205" width="130" height="50" rx="6" fill="#e6f4ea" stroke="#1a7f37"/>
+    <text x="215" y="226" text-anchor="middle" font-weight="600">notes.md</text><text x="215" y="242" text-anchor="middle" fill="#5b6676">named-of-12</text>
+    <rect x="290" y="205" width="130" height="50" rx="6" fill="#e6f4ea" stroke="#1a7f37"/>
+    <text x="355" y="226" text-anchor="middle" font-weight="600">gaps.csv</text><text x="355" y="242" text-anchor="middle" fill="#5b6676">answers without BilNow</text>
+    <rect x="430" y="205" width="130" height="50" rx="6" fill="#e6f4ea" stroke="#1a7f37"/>
+    <text x="495" y="226" text-anchor="middle" font-weight="600">evidence.html</text><text x="495" y="242" text-anchor="middle" fill="#5b6676">full answer text</text>
+    <path d="M75,255 L75,285 L560,285" stroke="#5b6676" fill="none"/>
+    <path d="M560,285 L580,285" stroke="#5b6676" fill="none" marker-end="url(#a)"/>
+    <text x="300" y="279" text-anchor="middle" font-size="9" fill="#5b6676">analysis.py reads the CSV</text>
+    <rect x="580" y="262" width="110" height="50" rx="6" fill="#1f6feb"/>
+    <text x="635" y="283" text-anchor="middle" fill="#fff" font-weight="600">analysis.xlsx</text><text x="635" y="299" text-anchor="middle" fill="#dbe7ff">why + what to do</text>
+  </g>
+</svg>
+
+<h3>The pieces</h3>
+<table>
+  <tr><th style="width:32%">File</th><th>Role in the pipeline</th></tr>
+  <tr><td><code>ai_reach_test.py</code></td><td>The main script: opens browsers, asks, reads, scores and writes the results</td></tr>
+  <tr><td><code>analysis.py</code></td><td>Runs after every test. Explains each lost answer and ranks the fixes (Excel)</td></tr>
+  <tr><td><code>test_analysis.py</code></td><td>Tests for <code>analysis.py</code> on synthetic rows</td></tr>
+  <tr><td><code>questions.csv</code> / <code>questions-extended.csv</code></td><td>The two question sets. They are never mixed, so the weekly 12 stay comparable</td></tr>
+  <tr><td><code>firms.txt</code></td><td>The firm names the script looks for, one per line, aliases separated by <code>|</code></td></tr>
+  <tr><td><code>run_*.bat</code> and platform folders</td><td>Double-click launchers (section 4)</td></tr>
+  <tr><td><code>setup_and_run.bat</code></td><td>One-time install, Monday schedule and a first run</td></tr>
+  <tr><td><code>profiles\</code></td><td>Saved logged-out browser profiles (Google in Chrome, Copilot in Edge). Never committed to git</td></tr>
+  <tr><td><code>results\</code></td><td>Every output plus <code>run-log.txt</code>. Never committed to git</td></tr>
+</table>
+</section>
+
+<!-- 2 -->
+<section>
+<h2><span class="num">2</span>Ground rules</h2>
+<div class="box stop"><b>These are never broken, by the script or by the person running it.</b>
+<ul style="margin:0">
+  <li><b>No BilNow logins or keys.</b> The test runs on a personal machine.</li>
+  <li><b>Logged-out reads only.</b> If a platform needs a sign-in, the row is recorded "not readable". No personal accounts and no new accounts.</li>
+  <li><b>The script never signs in and never solves a CAPTCHA.</b> It beeps and waits for a person. Where it fails, the row is read by hand.</li>
+  <li><b>Public buyer questions only.</b> No question mentions BilNow, and none contains company or client data.</li>
+  <li><b>Results are reviewed</b> by the lane manager before anyone relies on the numbers.</li>
+</ul></div>
+
+<h3>What "named" means</h3>
+<p>BilNow is <b>named</b> only when the word BilNow appears in the answer text itself. If BilNow appears only in a link, a citation or a source chip (for example <i>"BilNow +3"</i>), the row is logged as <b>"cited as a source only"</b> and does <b>not</b> count as named.</p>
+
+<h3>Logged-out status</h3>
+<ul>
+  <li>Every row carries <code>logged_out = Y</code> unless someone signs in at a beep. From then on, that platform's remaining rows are <code>logged_out = N</code>.</li>
+  <li>Google AI Mode rows read while signed in are marked <b>indicative</b>.</li>
+  <li>Claude and DeepSeek were never used with a throwaway account. If they're wanted, ask for a company test account; those rows would be <code>logged_out = N</code>, "signed-in (indicative)".</li>
+</ul>
+
+<h3>Browsers</h3>
+<ul>
+  <li>One browser driver per Chrome profile, and every tab it opens is closed.</li>
+  <li>Only one test runs at a time (section 5).</li>
+</ul>
+
+<h2 style="margin-top:18pt"><span class="num">3</span>First-time setup</h2>
+<div class="step"><div class="n">1</div><div class="b">Double-click <code>setup_and_run.bat</code>. It installs Python 3.12 for your user if it's missing, then Playwright, its Chromium browser and openpyxl (for the Excel analysis).</div></div>
+<div class="step"><div class="n">2</div><div class="b">It schedules the test in Windows Task Scheduler as <b>"BilNow AI Reach Test"</b>, Mondays at 6:50 PM PKT. If the PC is off then, it runs as soon as the PC is next on.</div></div>
+<div class="step"><div class="n">3</div><div class="b">It runs the test once straight away.</div></div>
+<div class="box warn"><b>The Monday schedule is paused (since 7 Dec 2026)</b>while the question bank is expanded. The task is still in Task Scheduler but <b>Disabled</b>. To turn it back on: Task Scheduler → right-click the task → <b>Enable</b>. Running <code>setup_and_run.bat</code> again re-creates the schedule, so don't run it while the pause should hold.</div>
+<p class="muted"><code>setup_logins.bat</code> is no longer needed. It only opens the Edge window to check it; answer <b>n</b> so Copilot stays logged out.</p>
+</section>
+
+<!-- 4 -->
+<section>
+<h2><span class="num">4</span>Running a test</h2>
+<p>The weekly test is the 12 core questions on every platform, done by <b>Monday 11 pm PKT</b> and saved as a dated file.</p>
+
+<h3>All platforms at once (parallel)</h3>
+<table>
+  <tr><th style="width:34%">Double-click</th><th>Questions</th><th style="width:18%">Time (approx.)</th></tr>
+  <tr><td><code>run_ALL_core_12.bat</code></td><td>The weekly test, Q1–Q12</td><td>30–45 min</td></tr>
+  <tr><td><code>run_ALL_extended_38.bat</code></td><td>The extra questions, Q13–Q50</td><td>~2 h</td></tr>
+  <tr><td><code>run_ALL_50_questions.bat</code></td><td>Both: core first, then extended</td><td>2.5–3 h</td></tr>
+  <tr><td><code>run_test.bat</code></td><td>Core 12 in parallel. Task Scheduler uses this one. Keep it</td><td>30–45 min</td></tr>
+</table>
+
+<h3>One platform only</h3>
+<p>Open that platform's folder and double-click <code>core_12.bat</code> (Q1–Q12) or <code>extended_38.bat</code> (Q13–Q50). Folders: <b>ChatGPT, Google AI Mode, Google AI Overviews, Gemini, Copilot, Perplexity</b>. Claude, DeepSeek, Grok and Meta AI have no launcher because they're always recorded "not readable".</p>
+
+<div class="box info"><b>Every launcher continues today's file.</b>Rows already answered are skipped; blank or "not readable" rows are asked again. So if a run is cut short, just double-click the same launcher again. To redo every row, run <code>run_test.bat --force</code>.</div>
+
+<h3>While it runs</h3>
+<ul>
+  <li>Browser windows open and work by themselves. <b>Don't click in them.</b></li>
+  <li><b>Stay near the PC.</b> A <b>beep</b> means a window has come to the front with a Google CAPTCHA. Solve it yourself; the script waits 3 minutes and does nothing in the page meanwhile. Then it carries on, or marks that question "not readable".</li>
+  <li>Never sign in for the test, even if a sign-in page appears.</li>
+  <li>When it finishes, the <code>results</code> folder opens by itself.</li>
+</ul>
+
+<h3>Command line</h3>
+<pre>python ai_reach_test.py [options]</pre>
+<table>
+  <tr><th style="width:30%">Flag</th><th>What it does</th></tr>
+  <tr><td><code>--set core|extended</code></td><td><code>core</code> = Q1–Q12 (default), <code>extended</code> = Q13–Q50</td></tr>
+  <tr><td><code>--parallel</code></td><td>Runs every platform group at the same time</td></tr>
+  <tr><td><code>--platforms "A,B"</code></td><td>Only these platforms, e.g. <code>"Copilot,Perplexity"</code></td></tr>
+  <tr><td><code>--questions 1-12</code></td><td>Only these questions, e.g. <code>3-12</code> or <code>1,4,7</code></td></tr>
+  <tr><td><code>--force</code></td><td>Redo rows already filled today</td></tr>
+  <tr><td><code>--latest</code></td><td>Update the most recent results file instead of today's</td></tr>
+  <tr><td><code>--setup</code></td><td>Open the saved browser profiles to check settings (never to sign in for the test)</td></tr>
+  <tr><td><code>--out &lt;folder&gt;</code></td><td>Output folder (default <code>results\</code>)</td></tr>
+</table>
+<pre>python ai_reach_test.py --set core --parallel
+python ai_reach_test.py --platforms "Gemini" --questions 5-8 --force
+python analysis.py results\ai-reach-test-30nov.csv</pre>
+</section>
+
+<!-- 5 -->
+<section>
+<h2><span class="num">5</span>What happens during a run</h2>
+<p>This is the full sequence from double-click to finished files.</p>
+
+<div class="step"><div class="n">1</div><div class="b"><b>Lock.</b> The run writes <code>results\.run.lock</code>. If another test is already running, the new one logs <i>"Another AI reach test is already running"</i> and stops. A lock left behind by a crashed run is replaced automatically.</div></div>
+<div class="step"><div class="n">2</div><div class="b"><b>Load.</b> It reads the question set (<code>--set</code>), <code>firms.txt</code>, and today's results file if one exists, so answered rows are skipped.</div></div>
+<div class="step"><div class="n">3</div><div class="b"><b>Split into workers.</b> In parallel mode, one worker process starts per platform group:
+  <br><code>[Google AI Mode + AI Overviews]</code> · <code>[Gemini]</code> · <code>[ChatGPT]</code> · <code>[Copilot]</code> · <code>[Perplexity]</code> · <code>[Claude, DeepSeek, Grok, Meta AI]</code>
+  <br>The two Google platforms share one worker so Google isn't hit twice at once, which keeps CAPTCHAs down.</div></div>
+<div class="step"><div class="n">4</div><div class="b"><b>Ask each question.</b> For every question, the worker:
+  <ol style="margin-top:3pt">
+    <li>opens the platform (by URL with the question in it, or by typing it into the box);</li>
+    <li>closes "stay logged out" and cookie pop-ups;</li>
+    <li>checks for a CAPTCHA or sign-in wall. If there is one, it <b>beeps</b> and waits for a person;</li>
+    <li>waits until the answer stops changing, then reads the answer text, the source chips and the links;</li>
+    <li>scores the answer (section 7) and writes the row to its part file in <code>results\parts\</code>;</li>
+    <li>pauses a few seconds (Google 15–30 s, Perplexity about 1 minute) before the next question.</li>
+  </ol></div></div>
+<div class="step"><div class="n">5</div><div class="b"><b>Retry missing rows.</b> After the first pass, each platform waits 90 seconds, opens a fresh window and asks its "not readable" rows again, up to <b>2 extra passes</b>. Platforms that always need a sign-in aren't retried.</div></div>
+<div class="step"><div class="n">6</div><div class="b"><b>Merge.</b> The parent process merges the part files into one results CSV.</div></div>
+<div class="step"><div class="n">7</div><div class="b"><b>Write the reports:</b> the notes (named-of-12), the gaps file and the evidence HTML. For the extended set, the notes also get a combined named-of-50 table when that day's core file exists.</div></div>
+<div class="step"><div class="n">8</div><div class="b"><b>Gap analysis.</b> <code>analysis.py</code> writes the Excel workbook. If it fails, the test still finishes normally and the log says how to re-run it.</div></div>
+<div class="step"><div class="n">9</div><div class="b"><b>Log and release.</b> Everything that happened is in <code>results\run-log.txt</code>. The lock is removed and the results folder opens.</div></div>
+
+<div class="box info"><b>Rows still missing after the retries?</b>Double-click any launcher later the same day. It only asks the missing rows. Rows still unreadable after that are read by hand.</div>
+</section>
+
+<!-- 6 -->
+<section>
+<h2><span class="num">6</span>How each platform is read</h2>
+<table>
+  <tr><th style="width:17%">Platform</th><th>How it's read</th><th style="width:20%">Browser</th></tr>
+  <tr><td><b>ChatGPT</b></td><td><code>chatgpt.com/?q=…</code></td><td>Chrome, fresh window</td></tr>
+  <tr><td><b>Google AI Mode</b></td><td><code>google.com/search?udm=50</code>. A CAPTCHA makes it beep and wait 3 minutes</td><td>Chrome, saved <code>google</code> profile (never signed in)</td></tr>
+  <tr><td><b>Google AI Overviews</b></td><td>Normal Google search. <b>Only the "AI Overview" box is read</b>; the normal results are ignored. If no box appears: named = N, note <i>"no AI Overview shown"</i></td><td>Chrome, same <code>google</code> profile</td></tr>
+  <tr><td><b>Gemini</b></td><td>Types the question at <code>gemini.google.com</code>. If Gemini replies <i>"Couldn't generate content"</i> or clears the page, the question is retried in a fresh tab (up to 2 times)</td><td>Chrome, fresh window</td></tr>
+  <tr><td><b>Copilot</b></td><td><b>Copilot Search in Bing</b>, because <code>copilot.microsoft.com</code> has needed a sign-in since Aug 2026. Asked as a US visitor: US market, New York time zone and location, Bing cookies cleared before each question</td><td>Edge, saved <code>copilot</code> profile</td></tr>
+  <tr><td><b>Perplexity</b></td><td>New thread per question, about 1 minute apart. Logged-out Perplexity has a free-use limit: over it, it replies <i>"Sign up and repeat your request"</i>. Those rows are <b>not readable</b>, never "not named". The script waits 15 s, not 3 min, and moves on</td><td>Chrome, fresh window</td></tr>
+  <tr><td><b>Grok</b></td><td>Not opened: asks to sign up before every answer</td><td>—</td></tr>
+  <tr><td><b>Meta AI</b></td><td>Not opened: no logged-out question box</td><td>—</td></tr>
+  <tr><td><b>Claude</b>, <b>DeepSeek</b></td><td>Not opened: a sign-in is needed to ask anything</td><td>—</td></tr>
+</table>
+<p>The four platforms that aren't opened are recorded instantly as <b>"not readable (sign-in required; the test never signs in)"</b>.</p>
+
+<div class="box warn"><b>Copilot and location</b>Bing fits answers to the PC's internet address. From a Pakistan connection, some Copilot answers still add lines like <i>"tailored to Pakistan?"</i> despite the US settings. Those rows get the note <b>"answer mentions the PC's location (Pakistan), not a US view (indicative)"</b>. A fully US view needs the PC on a US connection.</div>
+
+<h3>Where these settings live</h3>
+<p>Each platform's URL, browser, profile, pause between questions and "own domains" (excluded from cited domains) is in the <code>PLATFORMS</code> table near the top of <code>ai_reach_test.py</code>. The AI Overview box reader is <code>AIO_JS</code>. Retry settings are <code>RETRY_PASSES</code> (2) and <code>RETRY_COOLDOWN_S</code> (90). The human wait is <code>HUMAN_WAIT_S</code> (180 s).</p>
+
+</section>
+
+<section>
+<h2><span class="num">7</span>How an answer is scored</h2>
+<table>
+  <tr><th style="width:26%">Column</th><th>How it's filled</th></tr>
+  <tr><td><code>bilnow_named</code></td><td><b>Y</b> if "BilNow" is in the answer prose. If it's only in a link or chip: <b>N</b>, note "cited as a source only"</td></tr>
+  <tr><td><code>bilnow_position</code></td><td>BilNow's rank among all firms named, in the order they appear in the answer</td></tr>
+  <tr><td><code>firms_named</code></td><td>Every firm from <code>firms.txt</code> (or one of its aliases) found in the answer</td></tr>
+  <tr><td><code>cited_domains</code></td><td>Domains of the answer's links and sources, minus the platform's own domains. Logged-out Gemini shows no sources, so it's "not shown"</td></tr>
+  <tr><td><code>logged_out</code></td><td>Y, unless someone signed in at a beep</td></tr>
+  <tr><td><code>notes</code></td><td>Anything unusual: not readable and why, no AI Overview shown, cited only, location flag, hand-read needed</td></tr>
+</table>
+<!-- 8 -->
+<h2 style="margin-top:16pt"><span class="num">8</span>The output files</h2>
+<p>Everything goes to <code>results\</code>. <code>&lt;date&gt;</code> is written like <code>30nov</code>.</p>
+<table>
+  <tr><th style="width:36%">File</th><th>Contents</th></tr>
+  <tr><td><code>ai-reach-test-&lt;date&gt;.csv</code></td><td>Core 12: one row per question × platform</td></tr>
+  <tr><td><code>ai-reach-test-&lt;date&gt;-notes.md</code></td><td><b>Named-of-12 per platform</b>, where BilNow is named or only cited, top firms and domains in the gaps</td></tr>
+  <tr><td><code>ai-reach-test-&lt;date&gt;-gaps.csv</code></td><td>Every answer where BilNow is <b>not</b> named: question, platform, firms named instead, cited domains</td></tr>
+  <tr><td><code>ai-reach-test-&lt;date&gt;-analysis.xlsx</code></td><td>Why BilNow lost each answer and what to do about it (section 9)</td></tr>
+  <tr><td><code>evidence-&lt;date&gt;.html</code></td><td>Every answer's full text: <b style="background:#e6f4ea;color:#1a7f37;padding:0 3px">BilNow in green</b>, <b style="background:#fff4d6;padding:0 3px">firms in yellow</b>. Check it before reporting</td></tr>
+  <tr><td><code>ai-reach-extended-&lt;date&gt;.*</code></td><td>The same five files for Q13–Q50. Its notes also hold a combined named-of-50 table</td></tr>
+  <tr><td><code>run-log.txt</code></td><td>What happened on each run</td></tr>
+</table>
+
+<h3>CSV columns</h3>
+<p><code>question_no</code>, <code>question</code>, <code>platform</code>, <code>read_time_pkt</code>, <code>logged_out (Y/N)</code>, <code>bilnow_named (Y/N)</code>, <code>bilnow_position</code>, <code>firms_named</code>, <code>cited_domains</code>, <code>notes</code></p>
+
+<div class="box info"><b>Core and extended are never mixed.</b>The weekly named-of-12 always comes from the core file only, so it stays comparable week to week.</div>
+<div class="box stop"><b>Results stay on this PC.</b><code>results\</code> and <code>profiles\</code> are excluded from git. Save the dated files in the lane folder; don't upload them anywhere else unless asked. Browser profiles hold cookies and must never be shared.</div>
+</section>
+
+<!-- 9 -->
+<section>
+<h2><span class="num">9</span>Gap analysis (Excel)</h2>
+<p><code>analysis.py</code> runs at the end of every test (core and extended) and writes <code>…-analysis.xlsx</code> next to the CSV. It uses only what the run recorded. <b>It's rule-based: no AI call, and nothing is sent anywhere.</b></p>
+
+<table>
+  <tr><th style="width:18%">Tab</th><th>What's in it</th></tr>
+  <tr><td><b>Summary</b></td><td>Named-of-N per platform split into the four results below, plus the top 10 competitors and top 10 actions</td></tr>
+  <tr><td><b>Actions</b></td><td>One row per fix, <b>ranked by how many missed answers it covers</b>: type, target, what to do, questions, platforms, who must give the go</td></tr>
+  <tr><td><b>Analysis</b></td><td>Every question × platform: result (colour-coded), firms named, sources by type, <b>Why</b> and <b>What to do</b></td></tr>
+  <tr><td><b>Competitors</b></td><td>Each firm: times named where BilNow is missing, times named first, whether its own site is cited, questions lost to it</td></tr>
+</table>
+
+<h3>Result per answer</h3>
+<table>
+  <tr><th style="width:24%">Result</th><th>Meaning</th></tr>
+  <tr><td><span class="tag t-win">Win</span></td><td>BilNow named in the top 3</td></tr>
+  <tr><td><span class="tag t-bur">Named, buried</span></td><td>BilNow named at position 4 or lower</td></tr>
+  <tr><td><span class="tag t-cit">Cited only</span></td><td>The AI used bilnow.com as a source but didn't name BilNow</td></tr>
+  <tr><td><span class="tag t-gap">Gap</span></td><td>BilNow not named</td></tr>
+  <tr><td><span class="tag t-nr">No AI answer / Not readable</span></td><td>Skipped: no AI Overview shown, or a sign-in was needed</td></tr>
+</table>
+
+<h3>How "why" and "what to do" are decided</h3>
+<p>Each cited domain is sorted into a type, and each type gives a reason and a fix.</p>
+<table>
+  <tr><th style="width:30%">Cited source</th><th>Why BilNow lost</th><th style="width:30%">What to do (type)</th></tr>
+  <tr><td>Directory or review site (G2, Capterra, GoodFirms, Clutch…)</td><td>The answer leans on a directory where BilNow is weak</td><td>Complete profile and genuine reviews there (<b>Listing</b>)</td></tr>
+  <tr><td>Third-party article or blog</td><td>A list article picks the firms</td><td>Pitch the site to add BilNow (<b>Pitch</b>)</td></tr>
+  <tr><td>A competitor's own site, or another billing company's blog</td><td>Their page answers the question</td><td>Write or sharpen a BilNow page for that question (<b>Page</b>)</td></tr>
+  <tr><td>Forum or social (Reddit, Quora, LinkedIn…)</td><td>Community threads are used</td><td>Draft an honest reply for approval (<b>Reply</b>)</td></tr>
+  <tr><td>bilnow.com, but not named</td><td>The AI read BilNow's page but didn't name it</td><td>Make that page answer the question in its first lines (<b>Page</b>)</td></tr>
+  <tr><td>No sources shown</td><td>The model answers from memory</td><td>Long game: more listings and list-article mentions (<b>Watch</b>)</td></tr>
+</table>
+<div class="box warn"><b>Leads, not verdicts.</b>Check the answer in the evidence HTML before acting. Listings, pitches, replies and page changes are public or speak for BilNow, so each needs Faisal's go (the "Needs a go from" column). Never offer anything in return for a review or a link.</div>
+<p class="muted">Without openpyxl, <code>analysis.py</code> writes <code>-analysis-*.csv</code> files instead of the workbook.</p>
+</section>
+
+<!-- 10 -->
+<section>
+<h2><span class="num">10</span>After a run: checklist</h2>
+<div class="step"><div class="n">1</div><div class="b"><b>Open <code>…-notes.md</code></b> and copy the named-of-12 per platform into the daily line. Each AI result carries its own test date.</div></div>
+<div class="step"><div class="n">2</div><div class="b"><b>Check <code>evidence-&lt;date&gt;.html</code>.</b> Spot-check the green highlights before reporting.</div></div>
+<div class="step"><div class="n">3</div><div class="b"><b>Hand-read</b> any row marked "hand-read needed", or "not readable" because of a CAPTCHA or timeout, and fill it in the CSV.</div></div>
+<div class="step"><div class="n">4</div><div class="b"><b>Open <code>…-analysis.xlsx</code></b> and start on the <b>Actions</b> tab: the top rows are the fixes that cover the most missed answers. If you hand-filled rows in step 3, run <code>python analysis.py</code> first.</div></div>
+<div class="step"><div class="n">5</div><div class="b"><b>Firm missing a yellow highlight?</b> Add it to <code>firms.txt</code>. It's picked up on the next run.</div></div>
+<div class="step"><div class="n">6</div><div class="b"><b>Weekly block for the manager:</b> the full test per platform, trusted referring domains (<code>nr</code> if there's no Semrush access), and new inclusions with URLs.</div></div>
+<div class="step"><div class="n">7</div><div class="b"><b>Save</b> the dated files in the lane folder. Don't upload them anywhere else unless asked.</div></div>
+
+<h3>Targets being tracked</h3>
+<table>
+  <tr><th>Target</th><th style="width:22%">By</th></tr>
+  <tr><td>Google AI Mode and Gemini each name BilNow in 6 of 12 answers</td><td>15 Dec 2026</td></tr>
+  <tr><td>First ChatGPT mention</td><td>15 Dec 2026</td></tr>
+  <tr><td>9 of 12 on every platform, held for 4 weekly tests</td><td>Late Feb 2027</td></tr>
+  <tr><td>Every gap logged: the question, who is named instead, what they cite</td><td>Every run</td></tr>
+</table>
+</section>
+
+<!-- 11 -->
+<section>
+<h2><span class="num">11</span>Troubleshooting</h2>
+<table>
+  <tr><th style="width:38%">Symptom</th><th>What to do</th></tr>
+  <tr><td>A beep, and a window jumps to the front</td><td>Google CAPTCHA. Solve it yourself within 3 minutes</td></tr>
+  <tr><td>"Python was not found"</td><td>Run <code>setup_and_run.bat</code> once (it re-creates the schedule; see section 3)</td></tr>
+  <tr><td>Gemini "browser window closed" or "failed to answer after 3 tries"</td><td>Re-run <code>Gemini\core_12.bat</code> later; it continues where it stopped</td></tr>
+  <tr><td>Perplexity "not readable (sign-in wall…)" on many rows</td><td>Its logged-out free-use limit was hit. <b>Don't sign in.</b> Re-run <code>Perplexity\core_12.bat</code> a few hours later</td></tr>
+  <tr><td>"Another AI reach test is already running"</td><td>Wait for that run to finish. If you're sure none is running, delete <code>results\.run.lock</code></td></tr>
+  <tr><td>Copilot rows noted "mentions the PC's location"</td><td>Bing localised the answer to Pakistan; treat the row as indicative</td></tr>
+  <tr><td>Many "not readable" rows for Google</td><td>CAPTCHAs were missed. Re-run <code>Google AI Mode\core_12.bat</code> while at the PC</td></tr>
+  <tr><td>A firm isn't highlighted</td><td>Add it to <code>firms.txt</code></td></tr>
+  <tr><td>No <code>-analysis.xlsx</code> after a run</td><td>Check <code>run-log.txt</code> for "Analysis not written". Usually openpyxl is missing: <code>python -m pip install openpyxl</code>, then <code>python analysis.py</code></td></tr>
+  <tr><td><code>-analysis-unsaved-copy.xlsx</code> appeared</td><td>The workbook was open in Excel. Close it and re-run <code>python analysis.py</code></td></tr>
+  <tr><td>A site is in the wrong type (e.g. a vendor blog marked as an article)</td><td>Add it to the lists at the top of <code>analysis.py</code></td></tr>
+  <tr><td>The AI Overview box is read wrongly</td><td>Fix the selector in <code>AIO_JS</code> in <code>ai_reach_test.py</code></td></tr>
+  <tr><td>A platform's page changed</td><td>Update its URL or settings in <code>PLATFORMS</code> in <code>ai_reach_test.py</code></td></tr>
+</table>
+
+<h2 style="margin-top:16pt"><span class="num">12</span>Changing the pipeline</h2>
+<table>
+  <tr><th style="width:30%">To…</th><th>Do this</th></tr>
+  <tr><td>Add questions</td><td>Add rows Q51+ to <code>questions-extended.csv</code> (the bank may grow to 100). Keep them public buyer questions that don't mention BilNow. Don't change <code>questions.csv</code>, or the weekly 12 stop being comparable</td></tr>
+  <tr><td>Track a new firm</td><td>Add a line to <code>firms.txt</code>: <code>Display name | other spelling | other spelling</code></td></tr>
+  <tr><td>Re-sort cited sites</td><td>Edit <code>DIRECTORIES</code>, <code>COMMUNITY</code> or <code>VENDOR_WORDS</code> at the top of <code>analysis.py</code>, then run <code>python -m unittest test_analysis</code></td></tr>
+  <tr><td>Change retries or waits</td><td><code>RETRY_PASSES</code>, <code>RETRY_COOLDOWN_S</code>, <code>HUMAN_WAIT_S</code> at the top of <code>ai_reach_test.py</code></td></tr>
+  <tr><td>Turn the schedule back on</td><td>Task Scheduler → "BilNow AI Reach Test" → Enable</td></tr>
+  <tr><td>Push code to GitHub</td><td>Double-click <code>push_to_github.bat</code>. Profiles and results are excluded</td></tr>
+</table>
+<div class="box info"><b>Review path.</b>Changes to the pipeline go to the lane folder with a one-page note for review before they're relied on. Don't edit a file while a run is using it.</div>
+
+<h3>Version history</h3>
+<table>
+  <tr><th style="width:10%">Version</th><th style="width:14%">Date</th><th>Changes</th></tr>
+  <tr><td><b>v3.2</b></td><td>7 Dec 2026</td><td>Missing rows retried automatically; one run at a time; Gemini retries; Perplexity sign-up replies never counted as answers; Copilot asked as a US visitor, localised answers flagged</td></tr>
+  <tr><td>v3.1</td><td>7 Dec 2026</td><td>Gap analysis workbook after every run; openpyxl added to setup; Monday schedule paused</td></tr>
+  <tr><td>v3</td><td>30 Nov 2026</td><td>10 platforms; 50-question bank in two sets; parallel workers; gaps file; combined named-of-50; launcher folders per platform</td></tr>
+  <tr><td>v2</td><td>24 Nov 2026</td><td>5 platforms, one after another</td></tr>
+</table>
+</section>
+
+</body>
+</html>
