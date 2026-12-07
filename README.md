@@ -8,7 +8,7 @@
 ![python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![playwright](https://img.shields.io/badge/playwright-chromium%20%7C%20edge-45ba4b?logo=playwright&logoColor=white)
 ![platform](https://img.shields.io/badge/runs%20on-Windows-0078D6?logo=windows&logoColor=white)
-![schedule](https://img.shields.io/badge/schedule-Mondays%206%3A50%20PM%20PKT-orange)
+![schedule](https://img.shields.io/badge/schedule-paused%20(run%20by%20hand)-lightgrey)
 
 [What it does](#-what-it-does) •
 [Quick start](#-quick-start) •
@@ -47,7 +47,10 @@ flowchart LR
     S --> N[notes.md<br/>named-of-12]
     S --> G[gaps.csv]
     S --> E[evidence.html]
+    C --> A[analysis.py] --> AX[analysis.xlsx<br/>why + what to do]
 ```
+
+After every run, **`analysis.py`** turns the results into an Excel file that says, for each answer, **why BilNow lost** (which directories, articles, competitor pages or forums the AI leaned on) and **what to do** (get listed, pitch an article, write a page), ranked by how many missed answers each fix covers. See [Gap analysis](#-gap-analysis-analysisxlsx).
 
 ---
 
@@ -57,11 +60,14 @@ flowchart LR
 
 1. **First time only:** double-click **`setup_and_run.bat`**. It:
    - installs Python 3.12 for your user if it's missing;
-   - installs Playwright and its Chromium browser;
+   - installs Playwright, its Chromium browser and openpyxl (for the Excel analysis);
    - schedules the test in Windows Task Scheduler for **Mondays at 6:50 PM**. If the PC is off then, it runs as soon as the PC is next on;
    - runs the test once straight away.
-2. **Every week:** nothing. `run_test.bat` starts by itself on Monday evening.
+2. **Every week:** run it by hand for now (see below).
 3. **Any time:** double-click a launcher from the table below.
+
+> [!NOTE]
+> **The Monday schedule is paused (7 Dec 2026)** while the question bank is being expanded. The task *BilNow AI Reach Test* is still in Task Scheduler but **Disabled**. To turn it back on: Task Scheduler → right-click the task → **Enable**. Running `setup_and_run.bat` again also re-creates the schedule, so don't run it while the pause should hold.
 4. **Stay near the PC.** If you hear a **beep**, a window has come to the front with a Google CAPTCHA. Solve it yourself; the script waits 3 minutes.
 
 ---
@@ -75,7 +81,7 @@ flowchart LR
 | `run_ALL_core_12.bat` | The weekly test, Q1–Q12 | ~30–45 min |
 | `run_ALL_extended_38.bat` | The extra questions, Q13–Q50 | ~2 h |
 | `run_ALL_50_questions.bat` | Both: core first, then extended | ~2.5–3 h |
-| `run_test.bat` | Core 12 in parallel. **Task Scheduler uses this one. Keep it.** | ~30–45 min |
+| `run_test.bat` | Core 12 in parallel. **Task Scheduler uses this one (schedule paused). Keep it.** | ~30–45 min |
 
 ### One platform only
 
@@ -93,7 +99,8 @@ Open that platform's folder and double-click `core_12.bat` (Q1–Q12) or `extend
 
 | File | Purpose |
 |---|---|
-| `setup_and_run.bat` | One-time setup, schedule and first run |
+| `setup_and_run.bat` | One-time setup, schedule and first run (re-creates the Monday schedule) |
+| `analysis.py` | Gap analysis: runs by itself after every test; run it by hand to redo an old file |
 | `setup_logins.bat` | No longer needed. Only opens the Edge window to check it; answer **n** so Copilot stays logged out |
 | `push_to_github.bat` | Pushes the **code** to this repo (profiles and results are excluded) |
 
@@ -124,6 +131,15 @@ python ai_reach_test.py --set extended --parallel
 python ai_reach_test.py --platforms "Gemini" --questions 5-8 --force
 ```
 
+**Gap analysis on its own** (e.g. after hand-filling rows in the CSV, or for an older run):
+
+```powershell
+python analysis.py results/ai-reach-test-30nov.csv
+python analysis.py
+```
+
+With no file named, it uses the newest results CSV.
+
 ---
 
 ## 🤖 Platforms
@@ -133,15 +149,22 @@ python ai_reach_test.py --platforms "Gemini" --questions 5-8 --force
 | **ChatGPT** | `chatgpt.com/?q=…` | Chrome, fresh window | ✅ |
 | **Google AI Mode** | `google.com/search?udm=50` | Chrome, saved `google` profile (never signed in) | ✅ |
 | **Google AI Overviews** | Normal Google search. **Only the "AI Overview" box is read.** No box → `N`, note *"no AI Overview shown"* | Chrome, same `google` profile | ✅ |
-| **Gemini** | Types the question at `gemini.google.com` | Chrome, fresh window | ✅ |
-| **Copilot** | **Copilot Search in Bing** (`copilot.microsoft.com` needs a sign-in since Aug 2026) | Edge, saved `copilot` profile | ✅ |
-| **Perplexity** | New thread per question | Chrome, fresh window | ✅ |
+| **Gemini** | Types the question at `gemini.google.com`. If Gemini replies *"Couldn't generate content"* or clears the page, the question is retried in a fresh tab (up to 2 times) | Chrome, fresh window | ✅ |
+| **Copilot** | **Copilot Search in Bing** (`copilot.microsoft.com` needs a sign-in since Aug 2026), **asked as a US visitor**: US market (`mkt=en-US&cc=US`), New York time zone and location, Bing cookies cleared before each question | Edge, saved `copilot` profile | ✅ |
+| **Perplexity** | New thread per question, about 1 minute apart. Logged-out Perplexity has a **free-use limit**: over it, it replies *"Sign up and repeat your request"*. Those rows are **not readable**, never "not named"; the script waits 15 s (not 3 min) and moves on | Chrome, fresh window | ✅ |
 | **Grok** | Not opened: asks to sign up before every answer | — | n/a |
 | **Meta AI** | Not opened: no logged-out question box | — | n/a |
 | **Claude** | Not opened: sign-in required | — | n/a |
 | **DeepSeek** | Not opened: sign-in required | — | n/a |
 
 Platforms that need a sign-in are recorded as **"not readable (sign-in required; the test never signs in)"** instantly, without opening a browser.
+
+**Missing rows are asked again by themselves.** After the first pass over the questions, each platform waits 90 seconds, opens a fresh window and asks its "not readable" rows again, up to **2 extra passes** (`RETRY_PASSES`, `RETRY_COOLDOWN_S` at the top of `ai_reach_test.py`). Platforms that always need a sign-in are not retried. Rows still missing after that can be filled later the same day by double-clicking any launcher: it only asks the missing rows.
+
+**One run at a time.** A run writes `results/.run.lock` while it's going. If a second run is started meanwhile (a double-click while the scheduled one is running, say), it logs *"Another AI reach test is already running"* and stops, leaving the first one to finish. A lock left behind by a crashed or stopped run is replaced automatically.
+
+> [!NOTE]
+> **Copilot and location.** Bing fits answers to the PC's internet address. From a Pakistan connection some Copilot answers still add lines like *"tailored to Pakistan?"* even with the US settings. Those rows get the note **"answer mentions the PC's location (Pakistan), not a US view (indicative)"**. A fully US view needs the PC on a US connection.
 
 <details>
 <summary><b>How parallel mode works</b></summary>
@@ -167,8 +190,9 @@ Everything is written to `results/`. `<date>` looks like `30nov`.
 | `ai-reach-test-<date>.csv` | Core 12: one row per question × platform |
 | `ai-reach-test-<date>-notes.md` | **Named-of-12 per platform**, where BilNow is named or only cited, top firms and domains in the gaps |
 | `ai-reach-test-<date>-gaps.csv` | Every answer where BilNow is **not** named: question, platform, firms named instead, cited domains |
+| `ai-reach-test-<date>-analysis.xlsx` | **Why BilNow lost each answer and what to do about it.** Tabs: Summary, Actions, Analysis, Competitors. See below |
 | `evidence-<date>.html` | Every answer's full text. **BilNow in green**, firms in yellow. Check this before reporting |
-| `ai-reach-extended-<date>.*` | The same four files for Q13–Q50. The notes also hold a **combined named-of-50** table |
+| `ai-reach-extended-<date>.*` | The same five files for Q13–Q50. The notes also hold a **combined named-of-50** table |
 | `run-log.txt` | What happened on each run |
 
 <details>
@@ -190,6 +214,43 @@ Everything is written to `results/`. `<date>` looks like `30nov`.
 | `notes` | e.g. "cited as a source only", "no AI Overview shown", "not readable" |
 
 </details>
+
+### 🧠 Gap analysis (`analysis.xlsx`)
+
+Written by `analysis.py` at the end of every run (core and extended). It uses only what the run recorded: whether BilNow was named, its position, the firms named and the domains cited. **Rule-based: no AI call, nothing is sent anywhere.** If it fails, the test itself still finishes; the log says how to re-run it.
+
+| Tab | What's in it |
+|---|---|
+| **Summary** | Named-of-N per platform split into Win / Named, buried / Cited only / Gap, plus the top 10 competitors and top 10 actions |
+| **Actions** | One row per fix, **ranked by how many missed answers it covers**: type, target, what to do, questions, platforms, who must give the go |
+| **Analysis** | Every question × platform: result (colour-coded), firms named, sources by type, **Why** and **What to do** |
+| **Competitors** | Each firm: times named where BilNow is missing, times named first, whether its own site is cited, questions lost to it, and how it wins |
+
+**Result per answer**
+
+| Result | Meaning |
+|---|---|
+| Win | BilNow named in the top 3 |
+| Named, buried | BilNow named, position 4 or lower |
+| Cited only | The AI used bilnow.com as a source but didn't name BilNow |
+| Gap | BilNow not named |
+| No AI answer / Not readable | Skipped (no AI Overview shown, or sign-in needed) |
+
+**How "why" and "what to do" are decided:** each cited domain is sorted into a type, and each type gives a reason and a fix.
+
+| Cited source | Why BilNow lost | What to do (type) |
+|---|---|---|
+| Directory / review site (G2, Capterra, GoodFirms, Clutch…) | The answer leans on a directory where BilNow is weak | Complete profile + genuine reviews there (**Listing**) |
+| Article / blog by a third party | A list article picks the firms | Pitch the site to add BilNow (**Pitch**) |
+| A competitor's own site (from `firms.txt`) or another billing company's blog | Their page answers the question | Write or sharpen a BilNow page for that question (**Page**) |
+| Forum / social (Reddit, Quora, LinkedIn…) | Community threads are used | Draft an honest reply for approval (**Reply**) |
+| bilnow.com, but not named | The AI read BilNow's page but didn't name it | Make that page answer the question in its first lines (**Page**) |
+| No sources shown | The model answers from memory | Long game: more listings and list-article mentions (**Watch**) |
+
+> [!WARNING]
+> These are **leads, not verdicts**. Check the answer in `evidence-<date>.html` before acting. Listings, pitches, replies and page changes are public or speak for BilNow, so each needs Faisal's go (the **Needs a go from** column). Never offer anything in return for a review or a link.
+
+To tune the rules, edit the domain lists at the top of `analysis.py` (`DIRECTORIES`, `COMMUNITY`, `VENDOR_WORDS`) or add firms to `firms.txt`. Run `python -m unittest test_analysis` after any change.
 
 > [!IMPORTANT]
 > `results/` and `profiles/` are in `.gitignore`. Results stay on the PC and are shared through the lane folder, **not** this repo. Browser profiles hold cookies and must never be committed.
@@ -257,7 +318,7 @@ The bank can grow to 100: add Q51+ to `questions-extended.csv`.
 1. **Open `…-notes.md`** and copy the named-of-12 per platform into the daily line. Each result carries its own test date.
 2. **Check `evidence-<date>.html`.** Spot-check the green highlights before reporting.
 3. **Hand-read** any row marked "hand-read needed", or "not readable" because of a CAPTCHA or timeout, and fill it in the CSV.
-4. **Use `…-gaps.csv`.** The top cited domains are pitch and listing targets; the firms named instead are the competitors to study.
+4. **Open `…-analysis.xlsx`.** Start on the **Actions** tab: the top rows are the fixes that cover the most missed answers. If you hand-filled rows in step 3, re-run `python analysis.py` first. (`…-gaps.csv` still has the raw list.)
 5. **Firm missing a yellow highlight?** Add it to `firms.txt` (one per line, aliases separated by `|`). It's picked up on the next run.
 6. **Save** the dated files in the lane folder. Don't upload them anywhere else unless asked.
 
@@ -270,8 +331,15 @@ The bank can grow to 100: add Q51+ to `questions-extended.csv`.
 | 🔔 A beep, and a window jumps to the front | Google CAPTCHA. Solve it yourself within 3 minutes |
 | "Python was not found" | Run `setup_and_run.bat` once |
 | Gemini "browser window closed" | Re-run `Gemini/core_12.bat`; it continues where it stopped |
+| Gemini "not readable (the platform failed to answer after 3 tries)" | Gemini kept erroring. Re-run `Gemini/core_12.bat` later |
+| Perplexity "not readable (sign-in wall…)" on many rows | Its logged-out free-use limit was hit. **Don't sign in.** Re-run `Perplexity/core_12.bat` a few hours later; it asks only the missing rows |
+| "Another AI reach test is already running" | Wait for that run to finish. If you're sure none is running, delete `results/.run.lock` |
+| Copilot rows noted "mentions the PC's location" | Bing localised the answer to Pakistan; treat the row as indicative (see Platforms) |
 | Many "not readable" rows for Google | CAPTCHAs were missed. Re-run `Google AI Mode/core_12.bat` while at the PC |
 | A firm isn't highlighted | Add it to `firms.txt` |
+| No `-analysis.xlsx` after a run | Check `run-log.txt` for "Analysis not written". Usually openpyxl is missing: run `setup_and_run.bat` or `python -m pip install openpyxl`, then `python analysis.py`. Without openpyxl it writes `-analysis-*.csv` files instead |
+| "-analysis-unsaved-copy.xlsx" appeared | The analysis file was open in Excel. Close it and re-run `python analysis.py` |
+| A site is in the wrong type (e.g. a vendor blog marked as an article) | Add it to the lists at the top of `analysis.py` |
 | An AI Overview box is read wrongly | Fix the selector in `AIO_JS` in `ai_reach_test.py` |
 | A platform's page changed | Update its URL or settings in `PLATFORMS` in `ai_reach_test.py` |
 
@@ -283,13 +351,15 @@ The bank can grow to 100: add Q51+ to `questions-extended.csv`.
 bilnow-ai-reach-test/
 ├── ai_reach_test.py            # v3 script: 10 platforms, 50-question bank, parallel workers
 ├── ai_reach_test.v2.backup.py  # previous version (5 platforms, sequential)
+├── analysis.py                 # gap analysis -> <results>-analysis.xlsx (runs after every test)
+├── test_analysis.py            # tests for analysis.py (synthetic rows)
 ├── questions.csv               # core Q1–Q12
 ├── questions-extended.csv      # extended Q13–Q50
 ├── firms.txt                   # firm names + aliases to detect
 ├── run_ALL_core_12.bat         # all platforms, weekly 12
 ├── run_ALL_extended_38.bat     # all platforms, Q13–Q50
 ├── run_ALL_50_questions.bat    # all platforms, all 50
-├── run_test.bat                # scheduled Monday run
+├── run_test.bat                # Monday run (schedule paused since 7 Dec 2026)
 ├── setup_and_run.bat           # one-time setup + schedule
 ├── setup_logins.bat            # optional Edge check (not needed)
 ├── push_to_github.bat          # push code to this repo
@@ -306,7 +376,9 @@ bilnow-ai-reach-test/
 
 | Version | Date | Changes |
 |---|---|---|
-| **v3** | 30 Nov 2026 | 10 platforms (adds AI Overviews, Grok, Meta AI, Claude, DeepSeek); 50-question bank in two sets; parallel workers; gaps file; combined named-of-50; per-platform launcher folders |
+| **v3.2** | 7 Dec 2026 | Missing rows retried automatically (2 extra passes); one run at a time (run lock); Gemini retries on "Couldn't generate content"; Perplexity "Sign up and repeat" replies and empty home pages are never counted as answers, 15 s wall wait, slower pace; Copilot asked as a US visitor and localised answers flagged |
+| v3.1 | 7 Dec 2026 | Gap analysis: `analysis.py` writes `-analysis.xlsx` after every run (why BilNow lost each answer, ranked fixes, competitor table); openpyxl added to setup; Monday schedule paused |
+| v3 | 30 Nov 2026 | 10 platforms (adds AI Overviews, Grok, Meta AI, Claude, DeepSeek); 50-question bank in two sets; parallel workers; gaps file; combined named-of-50; per-platform launcher folders |
 | v2 | 24 Nov 2026 | 5 platforms (ChatGPT, Google AI Mode, Gemini, Copilot, Perplexity), one after another |
 
 <div align="center">

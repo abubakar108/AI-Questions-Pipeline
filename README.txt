@@ -1,6 +1,33 @@
 BilNow AI reach test - weekly automation (v3, 30 Nov 2026)
 =============================================
 
+What's new in v3.2 (7 Dec 2026)
+  - Missing rows are asked again by themselves: after the first pass each
+    platform waits 90 s, opens a fresh window and re-asks its "not readable"
+    rows (up to 2 extra passes).
+  - One run at a time: a second run started while one is going stops itself
+    ("Another AI reach test is already running").
+  - Gemini: "Couldn't generate content" -> retried in a fresh tab (2 times).
+  - Perplexity: has a logged-out free-use limit. "Sign up and repeat your
+    request" is recorded NOT READABLE (never "not named"); waits 15 s, not
+    3 min; questions about 1 minute apart. DON'T sign in - re-run later.
+  - Copilot: asked as a US visitor (US market, New York time zone/location).
+    Bing still uses the PC's internet address, so a row whose answer mentions
+    Pakistan gets the note "mentions the PC's location ... (indicative)".
+
+What's new in v3.1 (7 Dec 2026)
+  - MONDAY SCHEDULE PAUSED. The task "BilNow AI Reach Test" is Disabled in
+    Task Scheduler while the question bank grows. Run it by hand
+    (run_test.bat or a run_ALL_*.bat). To turn it back on: Task Scheduler ->
+    right-click the task -> Enable. Running setup_and_run.bat re-creates it.
+  - Gap analysis: after every run, analysis.py writes
+      ai-reach-test-<date>-analysis.xlsx
+    Tabs: Summary, Actions (fixes ranked by how many missed answers they cover),
+    Analysis (every answer: why BilNow lost, what to do), Competitors.
+    Rule-based from the cited sources; no AI call. Leads, not verdicts: check
+    the evidence HTML first; listings, pitches, replies and page changes need
+    Faisal's go. Re-run by hand:  python analysis.py results\<file>.csv
+
 What's new in v3
   - 10 platforms: ChatGPT, Google AI Mode, Google AI Overviews, Gemini, Copilot,
     Perplexity, Claude, Grok, Meta AI, DeepSeek.
@@ -31,7 +58,7 @@ Which file to double-click (launchers updated 30 Nov 2026)
   Every launcher CONTINUES today's file: rows already answered are skipped, blank
   or not-readable rows are asked again. Add --force to run_test.bat to redo all.
   run_test.bat       Windows Task Scheduler starts it Mondays 6:50 PM (core 12,
-                     all platforms, parallel). Keep it.
+                     all platforms, parallel) - schedule PAUSED since 7 Dec. Keep it.
   Claude, DeepSeek, Grok, Meta AI have no launcher: they need a sign-in (Grok asks
   to sign up on every question; meta.ai shows no logged-out box), so every run
   records them "not readable" instantly.
@@ -42,6 +69,7 @@ What it does
   Asks the buyer questions on every platform, and writes into the "results" folder:
     ai-reach-test-<date>.csv        same columns as your template
     ai-reach-test-<date>-notes.md   named-of-12 per platform
+    ai-reach-test-<date>-analysis.xlsx  why BilNow lost each answer + ranked fixes
     evidence-<date>.html            every answer, BilNow in green, firms in yellow
     run-log.txt                     what happened on each run
 
@@ -59,8 +87,8 @@ setup_logins.bat is no longer needed. Only run it if you want to check the
 Edge window; answer "n" so Copilot stays logged out.
 
 Running
-  run_test.bat           normal run (also starts by itself Mondays 6:50 PM,
-                         or when the PC is next on)
+  run_test.bat           normal run (the Monday 6:50 PM auto-start is paused
+                         since 7 Dec 2026)
   run_test_redo_all.bat  re-asks every question, even ones already answered today
   run_only_<model>.bat   re-asks the 12 questions on ONE platform only and
                          updates the most recent CSV (and its notes/evidence):

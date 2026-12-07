@@ -16,8 +16,8 @@ if not defined PY (
 )
 echo Using Python: %PY%
 
-echo [1/3] Installing the browser automation library...
-%PY% -m pip install --upgrade playwright
+echo [1/3] Installing the browser automation and Excel libraries...
+%PY% -m pip install --upgrade playwright openpyxl
 if errorlevel 1 goto :fail
 %PY% -m playwright install chromium
 if errorlevel 1 goto :fail

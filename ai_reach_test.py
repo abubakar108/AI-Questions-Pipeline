@@ -61,6 +61,11 @@ HERE = Path(__file__).resolve().parent
 PROFILES = HERE / "profiles"
 PKT = dt.timezone(dt.timedelta(hours=5))
 HUMAN_WAIT_S = 180          # how long to wait for you to pass a CAPTCHA or sign-in wall
+RETRY_PASSES = 2            # after the first pass, ask "not readable" rows again up to this many times
+RETRY_COOLDOWN_S = 90       # pause (fresh browser window) before each retry pass
+# A US visitor's window (New York): used for platforms with us_context=True.
+US_CONTEXT = dict(timezone_id="America/New_York", geolocation={"latitude": 40.7128, "longitude": -74.0060},
+                  permissions=["geolocation"])
 HEADLESS = bool(__import__("os").environ.get("AIRT_HEADLESS"))  # testing only
 
 COLUMNS = [
@@ -69,21 +74,36 @@ COLUMNS = [
 ]
 
 GOOGLE_OWN = ["google.com", "gstatic.com", "googleusercontent.com", "youtube.com",
-              "googleapis.com", "google.com.pk", "blog.google", "withgoogle.com"]
+              "googleapis.com", "google.com.pk", "blog.google", "withgoogle.com",
+              "gemini.google", "gemini.google.com", "g.co", "goo.gl", "support.google.com"]
 PLATFORMS = {
+    # 7 Dec 2026: Gemini sometimes replies "Couldn't generate content. Try again. (1211)" and then clears
+    # the page. The question is retried in a fresh tab (retries=2) instead of waiting 3 minutes on a blank page.
     "Gemini": dict(url="https://gemini.google.com/app?hl=en", mode="type", browser="chrome",
-                   profile=None, own=GOOGLE_OWN, gap=(5, 10)),
+                   profile=None, own=GOOGLE_OWN, gap=(5, 10), retries=2, needs_question=True),
     "Google AI Mode": dict(url="https://www.google.com/search?udm=50&hl=en&q={q}", mode="url",
                            browser="chrome", profile="google", own=GOOGLE_OWN, gap=(15, 30),
                            warmup="https://www.google.com/?hl=en"),
     "ChatGPT": dict(url="https://chatgpt.com/?q={q}", mode="url", browser="chrome", profile=None,
                     own=["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"], gap=(5, 10)),
     # copilot.microsoft.com needs a sign-in since 31 Aug 2026; Copilot Search in Bing does not.
-    "Copilot": dict(url="https://www.bing.com/copilotsearch?q={q}&FORM=CSSCOP", mode="url", browser="msedge",
-                    profile="copilot", rownote="read via Copilot Search in Bing (copilot.microsoft.com needs sign-in)", own=["microsoft.com", "bing.com", "msn.com", "live.com",
-                    "microsoftonline.com", "office.com", "cloud.microsoft"], gap=(6, 12)),
+    # 7 Dec 2026: Copilot fitted answers to the PC's location ("practices in Punjab, Pakistan"). BilNow's
+    # buyers are US practices, so Copilot is asked as a US visitor: US market in the address (mkt/cc, like
+    # gl=us for AI Overviews) and a US time zone + location for the window (US_CONTEXT).
+    "Copilot": dict(url="https://www.bing.com/copilotsearch?q={q}&FORM=CSSCOP&setlang=en-US&mkt=en-US&cc=US",
+                    mode="url", browser="msedge", profile="copilot",
+                    rownote="read via Copilot Search in Bing as a US visitor (copilot.microsoft.com needs sign-in)",
+                    own=["microsoft.com", "bing.com", "msn.com", "live.com",
+                    "microsoftonline.com", "office.com", "cloud.microsoft"], gap=(6, 12), us_context=True,
+                    local_signs=["pakistan", "punjab", "lahore", "karachi", "islamabad", "rawalpindi"]),
+    # 7 Dec 2026: logged-out Perplexity has a free-use limit per connection. Over it, it answers
+    # "Sign up and repeat your request." and shows a sign-in wall. The test never signs in, so: those rows
+    # are "not readable (sign-in wall)", not "BilNow not named"; no 3-minute wait for a sign-in nobody
+    # should do (human_wait=15); questions are spaced out (gap) to stay under the limit; a later re-run
+    # fills only the missing rows.
     "Perplexity": dict(url="https://www.perplexity.ai/search/new?q={q}", mode="url", browser="chrome",
-                       profile=None, own=["perplexity.ai", "pplx.ai"], gap=(6, 12)),
+                       profile=None, own=["perplexity.ai", "pplx.ai"], gap=(40, 75), human_wait=15,
+                       needs_question=True),
     # v3: plain Google search; only the "AI Overview" box is read (organic results are ignored).
     "Google AI Overviews": dict(url="https://www.google.com/search?hl=en&gl=us&q={q}", mode="url",
                                 browser="chrome", profile="google", own=GOOGLE_OWN, gap=(15, 30),
@@ -149,7 +169,11 @@ SIGNIN_URL_SIGNS = ["accounts.google.com", "login.live.com", "login.microsoftonl
 SIGNIN_TEXT_SIGNS = ["sign in to continue", "log in to continue", "sign in to use",
                      "log in to use", "sign up to continue", "please sign in", "sign into copilot",
                      "you've reached your limit", "you have reached your limit",
-                     "you've hit the free limit"]
+                     "you've hit the free limit", "sign up and repeat your request",
+                     "sign in to continue using perplexity"]
+# The platform itself failed to answer (not a wall): retry the question in a fresh tab.
+ERROR_TEXT_SIGNS = ["couldn't generate content", "could not generate content", "something went wrong",
+                    "an error occurred. please try again", "network error. please try again"]
 INPUT_SELECTOR = ('textarea:visible, div[contenteditable="true"]:visible, '
                   '[role="textbox"]:visible')
 
@@ -392,11 +416,18 @@ def type_question(page, question):
         return False
 
 
-def wait_for_answer(page, question, timeout_s, platform, wait_s=None):
-    """Waits until an answer is on the page and has stopped changing. Returns (ok, wall)."""
+def platform_error(text):
+    low = text.lower()
+    return next((s for s in ERROR_TEXT_SIGNS if s in low), None)
+
+
+def wait_for_answer(page, question, timeout_s, platform, wait_s=None, typed=False):
+    """Waits until an answer is on the page and has stopped changing.
+    Returns (ok, wall) where wall is "captcha", "signin", "error" (the platform failed to answer:
+    an error message, or - for a typed question - the page cleared the question again) or None."""
     deadline = time.time() + timeout_s
     base = len(body_text(page).replace(question, " "))
-    last, stable, polls = "", 0, 0
+    last, stable, polls, seen_q = "", 0, 0, False
     while time.time() < deadline:
         page.wait_for_timeout(2500)
         polls += 1
@@ -405,6 +436,14 @@ def wait_for_answer(page, question, timeout_s, platform, wait_s=None):
             dismiss_popups(page)
         rest = text.replace(question, " ")
         ready = rest.lower().count("billing") >= 5 or len(rest) - base >= 350
+        if not ready:
+            if typed and platform_error(text):    # typed platforms only (Gemini); others keep waiting
+                return False, "error"
+            if typed:
+                if question in text:
+                    seen_q = True
+                elif seen_q and polls >= 3:      # question vanished: the page reset after a failed answer
+                    return False, "error"
         wall = None if ready else detect_wall(page, text)
         if wall:
             if not wait_for_human(page, platform, wall, wait_s):
@@ -425,6 +464,11 @@ def wait_for_answer(page, question, timeout_s, platform, wait_s=None):
 
 def read_one(ctx, platform, cfg, question):
     """Returns (data or None, problem or None, human_note)."""
+    if cfg.get("us_context"):
+        try:
+            ctx.clear_cookies()              # Bing re-saves the PC's location after each answer
+        except Exception:
+            pass
     page = ctx.new_page()
     human = ""
     try:
@@ -448,15 +492,45 @@ def read_one(ctx, platform, cfg, question):
             page.wait_for_timeout(4000)
         typed = False
         if cfg["mode"] == "type":
+            try:
+                page.wait_for_load_state("networkidle", timeout=15000)   # let the app finish starting
+            except Exception:
+                pass
             if not type_question(page, question):
                 return None, "not readable (no question box found)", human
             typed = True
-        ok, wall = wait_for_answer(page, question, 180 if typed else 50, platform, hw)
+        ok, wall = wait_for_answer(page, question, 180 if typed else 50, platform, hw, typed=typed)
         if not ok and not typed and not wall and cfg.get("extract") != "aio":
             dismiss_popups(page)
             if type_question(page, question):
-                ok, wall = wait_for_answer(page, question, 180, platform, hw)
+                ok, wall = wait_for_answer(page, question, 180, platform, hw, typed=True)
+        tries = 0
+        while not ok and wall == "error" and tries < cfg.get("retries", 0):
+            tries += 1
+            log(f"{platform}: the platform failed to answer ({platform_error(body_text(page)) or 'page reset'}); "
+                f"retry {tries} of {cfg['retries']} in a fresh tab")
+            page.close()
+            time.sleep(10 * tries)
+            page = ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(4000)
+            dismiss_popups(page)
+            if cfg["mode"] == "type":
+                try:
+                    page.wait_for_load_state("networkidle", timeout=15000)
+                except Exception:
+                    pass
+                if not type_question(page, question):
+                    return None, "not readable (no question box found)", human
+            ok, wall = wait_for_answer(page, question, 180, platform, hw, typed=cfg["mode"] == "type")
+        if ok and any(s in body_text(page).lower() for s in ("sign up and repeat your request",)):
+            ok, wall = False, "signin"                   # a "please sign up" reply is not an answer
+        if ok and cfg.get("needs_question") and question.lower() not in body_text(page).lower():
+            ok, wall = False, None                       # an empty home page is not an answer
         if not ok:
+            if wall == "error":
+                return None, (f"not readable (the platform failed to answer"
+                              f"{f' after {tries + 1} tries' if tries else ''})"), human
             if wall:
                 return None, "not readable (CAPTCHA not passed)" if wall == "captcha" else \
                     "not readable (sign-in wall; not signed in)", human
@@ -513,8 +587,9 @@ class Browsers:
     def context(self, platform, cfg):
         if platform in self.open:
             return self.open[platform]
+        geo = US_CONTEXT if cfg.get("us_context") else {}
         common = dict(headless=HEADLESS, args=self.ARGS, ignore_default_args=["--enable-automation"],
-                      viewport={"width": 1366, "height": 900}, locale="en-US")
+                      viewport={"width": 1366, "height": 900}, locale="en-US", **geo)
         if cfg["profile"]:
             d = PROFILES / cfg["profile"]
             d.mkdir(parents=True, exist_ok=True)
@@ -531,11 +606,16 @@ class Browsers:
                     self.shared = self.p.chromium.launch(channel="chrome", **kw)
                 except Exception:
                     self.shared = self.p.chromium.launch(**kw)
-            ctx = self.shared.new_context(viewport={"width": 1366, "height": 900}, locale="en-US")
+            ctx = self.shared.new_context(viewport={"width": 1366, "height": 900}, locale="en-US", **geo)
         try:
             ctx.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
         except Exception:
             pass
+        if cfg.get("us_context"):
+            try:
+                ctx.clear_cookies()          # forget any location Bing saved from earlier (Pakistan) visits
+            except Exception:
+                pass
         if cfg.get("warmup"):
             try:
                 pg = ctx.new_page()
@@ -666,6 +746,63 @@ def append_combined(notes_path, rows, platforms, core_csv):
         f.write("\n".join(lines) + "\n")
 
 
+def retryable(row, cfg):
+    """A row worth asking again in a later pass: not read yet, or "not readable" for a reason that can
+    pass (no answer, platform error, page/browser trouble, a sign-in wall that may lift). Never the
+    platforms that always need a sign-in."""
+    if cfg.get("login_required") or row.get("bilnow_named (Y/N)") in ("Y", "N"):
+        return False
+    notes = row.get("notes", "")
+    return not notes or notes.startswith("not readable")
+
+
+def pid_alive(pid):
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True,
+                             text=True, timeout=10).stdout
+        return str(pid) in out
+    except Exception:
+        return True                                      # can't tell: play safe, treat as running
+
+
+def take_run_lock(out):
+    """Only one test at a time (scheduled + double-clicked runs would fight over the same browser
+    profiles and results file). Returns False if another run is going; a stale lock is replaced."""
+    import atexit
+    import os
+    lock = out / ".run.lock"
+    if lock.exists():
+        try:
+            pid, since = lock.read_text(encoding="utf-8").split("|", 1)
+        except Exception:
+            pid, since = "0", "?"
+        if pid.isdigit() and int(pid) != os.getpid() and pid_alive(int(pid)):
+            log(f"*** Another AI reach test is already running (since {since} PKT). "
+                "Not starting a second one; it will fill the missing rows itself.")
+            return False
+        log("Old run lock found (that run is no longer going); replacing it")
+    lock.write_text(f"{os.getpid()}|{dt.datetime.now(PKT):%Y-%m-%d %H:%M}", encoding="utf-8")
+
+    def release():
+        try:
+            if lock.read_text(encoding="utf-8").startswith(f"{os.getpid()}|"):
+                lock.unlink()
+        except Exception:
+            pass
+    atexit.register(release)
+    return True
+
+
+def run_analysis(csv_path):
+    """Writes <file>-analysis.xlsx (reasons and fixes per gap). Never stops the run if it fails."""
+    try:
+        from analysis import write_analysis
+        for p in write_analysis(csv_path):
+            log(f"Analysis: {p}")
+    except Exception as e:
+        log(f"*** Analysis not written ({type(e).__name__}: {e}). Run: python analysis.py {csv_path.name}")
+
+
 def write_notes(path, rows, platforms, started, finished, csv_name, ev_name):
     lines = [f"# AI reach test notes - {started.strftime('%d %b %Y')}", "",
              f"- File: {csv_name}",
@@ -775,6 +912,8 @@ def main():
         if found:
             tag = found[-1].stem.replace(f"{pre}-", "")
     LOG_FILE = out / "run-log.txt"
+    if not args.part and not take_run_lock(out):
+        return
     csv_path = out / f"{pre}-{tag}.csv"
     notes_path = out / f"{pre}-{tag}-notes.md"
     gaps_path = out / f"{pre}-{tag}-gaps.csv"
@@ -826,6 +965,7 @@ def main():
         write_notes(notes_path, rows, order, started, dt.datetime.now(PKT), csv_path.name, ev_path.name)
         if args.set == "extended":
             append_combined(notes_path, rows, order, out / f"{SETS['core']['prefix']}-{tag}.csv")
+        run_analysis(csv_path)
         log(f"Done (parallel). CSV: {csv_path}")
         log(f"Gaps: {gaps_path}")
         log(f"Evidence: {ev_path}")
@@ -870,77 +1010,88 @@ def main():
             cfg = PLATFORMS[platform]
             lo = "N" if signed_in(cfg) else "Y"
             walls_in_a_row = 0
-            for no, q in questions:
-                if want_q and no not in want_q:
-                    continue
-                row = index[(str(no), platform)]
-                if row["bilnow_named (Y/N)"] in ("Y", "N") and not args.force:
-                    log(f"{platform} Q{no}: already read today, skipped")
-                    continue
-                if cfg.get("login_required") or walls_in_a_row >= 2:
-                    why = (cfg.get("nr_reason", "sign-in required; the test never signs in") if cfg.get("login_required")
-                           else "sign-in wall on the last 2 questions; not signed in")
-                    row.update({"read_time_pkt": dt.datetime.now(PKT).strftime("%Y-%m-%d %H:%M"),
-                                "logged_out (Y/N)": "Y", "bilnow_named (Y/N)": "", "bilnow_position": "",
-                                "firms_named": "", "cited_domains": "", "notes": f"not readable ({why})"})
-                    log(f"{platform} Q{no}: not readable ({why})")
-                    write_csv(csv_path, rows)
-                    continue
-                log(f"{platform} Q{no}: asking")
-                result = problem = None
-                human = ""
-                for attempt in (1, 2):
-                    try:
-                        ctx = b.context(platform, cfg)
-                        result, problem, human = read_one(ctx, platform, cfg, q)
+            todo = [(no, q) for no, q in questions if not (want_q and no not in want_q)]
+            for pass_no in range(1, RETRY_PASSES + 2):
+                if pass_no > 1:                      # ask the missing rows again (fresh window)
+                    todo = [(no, q) for no, q in todo if retryable(index[(str(no), platform)], cfg)]
+                    if not todo:
                         break
-                    except Exception as e:
-                        b.reset(platform)
-                        if attempt == 2 or isinstance(e, RuntimeError):
-                            problem = f"not readable ({e if isinstance(e, RuntimeError) else 'browser window closed'})"
-                        else:
-                            log(f"{platform}: browser window closed, reopening")
-                if human == "sign-in wall passed by hand":
-                    lo = "N"
-                    if cfg["profile"]:
-                        (PROFILES / cfg["profile"] / ".signed-in").write_text("by hand", encoding="utf-8")
-                row["read_time_pkt"] = dt.datetime.now(PKT).strftime("%Y-%m-%d %H:%M")
-                row["logged_out (Y/N)"] = lo
-                walls_in_a_row = walls_in_a_row + 1 if (problem and "sign-in" in problem) else 0
-                if result is None:
-                    row.update({"bilnow_named (Y/N)": "", "bilnow_position": "", "firms_named": "",
-                                "cited_domains": "", "notes": problem + (f"; {human}" if human else "")})
-                    log(f"{platform} Q{no}: {problem}")
-                    add_entry(dict(platform=platform, q=no, question=q, named="", time=row["read_time_pkt"],
-                                        lo=lo, notes=row["notes"], firms="", domains="", html=""))
-                else:
-                    full, prose, chips, domains = result
-                    named, cited, firms_found, pos = analyse(prose, chips, firms)
-                    notes = ["auto-read"]
-                    if cited and not named:
-                        notes.append("BilNow cited as a source only, not named")
-                    elif cited:
-                        notes.append("BilNow also cited as a source")
-                    if cfg.get("rownote"):
-                        notes.append(cfg["rownote"])
-                    if human == "no AI Overview shown for this search":
-                        notes = ["auto-read", "no AI Overview shown for this search"]
-                    elif human:
-                        notes.append(human)
-                    if lo == "N":
-                        notes.append("signed-in read (indicative)")
-                    row.update({"bilnow_named (Y/N)": "Y" if named else "N", "bilnow_position": pos,
-                                "firms_named": "; ".join(firms_found),
-                                "cited_domains": "; ".join(domains[:25]), "notes": "; ".join(notes)})
-                    log(f"{platform} Q{no}: BilNow named={row['bilnow_named (Y/N)']}"
-                        f"{' (cited only)' if cited and not named else ''}, {len(firms_found)} firms, "
-                        f"{len(domains)} domains")
-                    add_entry(dict(platform=platform, q=no, question=q, named=row["bilnow_named (Y/N)"],
-                                        time=row["read_time_pkt"], lo=lo, notes=row["notes"],
-                                        firms=row["firms_named"], domains=row["cited_domains"],
-                                        html=highlight(trim_answer(full, q), firms_found, firms)))
-                write_csv(csv_path, rows)
-                time.sleep(random.uniform(*cfg["gap"]))
+                    log(f"{platform}: pass {pass_no} - asking {len(todo)} missing question(s) again "
+                        f"after a {RETRY_COOLDOWN_S}s pause")
+                    b.reset(platform)
+                    time.sleep(RETRY_COOLDOWN_S)
+                    walls_in_a_row = 0
+                for no, q in todo:
+                    row = index[(str(no), platform)]
+                    if row["bilnow_named (Y/N)"] in ("Y", "N") and not args.force:
+                        log(f"{platform} Q{no}: already read today, skipped")
+                        continue
+                    if cfg.get("login_required") or walls_in_a_row >= 2:
+                        why = (cfg.get("nr_reason", "sign-in required; the test never signs in") if cfg.get("login_required")
+                               else "sign-in wall on the last 2 questions; not signed in")
+                        row.update({"read_time_pkt": dt.datetime.now(PKT).strftime("%Y-%m-%d %H:%M"),
+                                    "logged_out (Y/N)": "Y", "bilnow_named (Y/N)": "", "bilnow_position": "",
+                                    "firms_named": "", "cited_domains": "", "notes": f"not readable ({why})"})
+                        log(f"{platform} Q{no}: not readable ({why})")
+                        write_csv(csv_path, rows)
+                        continue
+                    log(f"{platform} Q{no}: asking")
+                    result = problem = None
+                    human = ""
+                    for attempt in (1, 2):
+                        try:
+                            ctx = b.context(platform, cfg)
+                            result, problem, human = read_one(ctx, platform, cfg, q)
+                            break
+                        except Exception as e:
+                            b.reset(platform)
+                            if attempt == 2 or isinstance(e, RuntimeError):
+                                problem = f"not readable ({e if isinstance(e, RuntimeError) else 'browser window closed'})"
+                            else:
+                                log(f"{platform}: browser window closed, reopening")
+                    if human == "sign-in wall passed by hand":
+                        lo = "N"
+                        if cfg["profile"]:
+                            (PROFILES / cfg["profile"] / ".signed-in").write_text("by hand", encoding="utf-8")
+                    row["read_time_pkt"] = dt.datetime.now(PKT).strftime("%Y-%m-%d %H:%M")
+                    row["logged_out (Y/N)"] = lo
+                    walls_in_a_row = walls_in_a_row + 1 if (problem and "sign-in" in problem) else 0
+                    if result is None:
+                        row.update({"bilnow_named (Y/N)": "", "bilnow_position": "", "firms_named": "",
+                                    "cited_domains": "", "notes": problem + (f"; {human}" if human else "")})
+                        log(f"{platform} Q{no}: {problem}")
+                        add_entry(dict(platform=platform, q=no, question=q, named="", time=row["read_time_pkt"],
+                                            lo=lo, notes=row["notes"], firms="", domains="", html=""))
+                    else:
+                        full, prose, chips, domains = result
+                        named, cited, firms_found, pos = analyse(prose, chips, firms)
+                        notes = ["auto-read"]
+                        if cited and not named:
+                            notes.append("BilNow cited as a source only, not named")
+                        elif cited:
+                            notes.append("BilNow also cited as a source")
+                        if cfg.get("rownote"):
+                            notes.append(cfg["rownote"])
+                        if human == "no AI Overview shown for this search":
+                            notes = ["auto-read", "no AI Overview shown for this search"]
+                        elif human:
+                            notes.append(human)
+                        if lo == "N":
+                            notes.append("signed-in read (indicative)")
+                        if any(s in full.lower() for s in cfg.get("local_signs", [])):
+                            notes.append("answer mentions the PC's location (Pakistan), not a US view (indicative)")
+                        row.update({"bilnow_named (Y/N)": "Y" if named else "N", "bilnow_position": pos,
+                                    "firms_named": "; ".join(firms_found),
+                                    "cited_domains": "; ".join(domains[:25]), "notes": "; ".join(notes)})
+                        log(f"{platform} Q{no}: BilNow named={row['bilnow_named (Y/N)']}"
+                            f"{' (cited only)' if cited and not named else ''}, {len(firms_found)} firms, "
+                            f"{len(domains)} domains")
+                        add_entry(dict(platform=platform, q=no, question=q, named=row["bilnow_named (Y/N)"],
+                                            time=row["read_time_pkt"], lo=lo, notes=row["notes"],
+                                            firms=row["firms_named"], domains=row["cited_domains"],
+                                            html=highlight(trim_answer(full, q), firms_found, firms)))
+                    write_csv(csv_path, rows)
+                    time.sleep(random.uniform(*cfg["gap"]))
             b.reset(platform)
         b.close()
 
@@ -952,6 +1103,7 @@ def main():
                 csv_path.name, ev_path.name)
     if args.set == "extended":
         append_combined(notes_path, rows, order, out / f"{SETS['core']['prefix']}-{tag}.csv")
+    run_analysis(csv_path)
     log(f"Gaps: {gaps_path}")
     log(f"Done. CSV: {csv_path}")
     log(f"Evidence: {ev_path}")
